@@ -1,5 +1,6 @@
 import { cors, errorHttp } from "../lib/http.js";
 import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
+import { accesoAbierto } from "../lib/miembro.js";
 
 function archivoPublicable(data) {
     const url = String(data.url || "");
@@ -20,15 +21,27 @@ export default async function handler(req, res) {
         const usuario = await usuarioDeToken(req.headers.authorization);
         const db = dbAdmin();
         const acceso = await db.collection("exclusivo_acceso").doc(usuario.uid).get();
-        const pagado = acceso.exists && acceso.data().pagado === true;
-        if (!pagado) {
-            return res.status(200).json({ pagado: false, archivos: [] });
+        const desbloqueado = accesoAbierto(acceso.data());
+        if (!desbloqueado) {
+            return res.status(200).json({
+                desbloqueado: false,
+                miembro: false,
+                pagado: false,
+                googleClientId: process.env.GOOGLE_OAUTH_CLIENT_ID || "",
+                archivos: []
+            });
         }
         const snap = await db.collection("exclusivo_archivos").get();
         const archivos = snap.docs
             .map((doc) => archivoPublicable(doc.data() || {}))
             .filter(Boolean);
-        return res.status(200).json({ pagado: true, archivos });
+        return res.status(200).json({
+            desbloqueado: true,
+            miembro: acceso.data()?.miembro === true,
+            pagado: acceso.data()?.pagado === true,
+            googleClientId: process.env.GOOGLE_OAUTH_CLIENT_ID || "",
+            archivos
+        });
     } catch (err) {
         console.error("exclusivo-estado:", err.message);
         return errorHttp(res, err);
