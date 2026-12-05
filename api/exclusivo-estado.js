@@ -2,6 +2,8 @@ import { cors, errorHttp } from "../lib/http.js";
 import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
 import { archivoPublicable } from "../lib/archivos.js";
 import { capturarOrdenPaypal } from "../lib/paypal.js";
+import { leerOrdenUala } from "../lib/uala.js";
+import { pagoAcreditado } from "../lib/pago.js";
 
 async function marcarPago(db, uid, orden, medio) {
     await db.collection("exclusivo_acceso").doc(uid).set({
@@ -37,6 +39,33 @@ async function completarPaypalPendiente(db, uid) {
     return false;
 }
 
+async function completarUalaPendiente(db, uid) {
+    const snap = await db.collection("exclusivo_ordenes").where("uid", "==", uid).get();
+    for (const doc of snap.docs) {
+        const data = doc.data() || {};
+        if (data.medio !== "uala") continue;
+        if (pagoAcreditado(data.estado)) {
+            await marcarPago(db, uid, doc.id, "uala");
+            return true;
+        }
+        try {
+            const orden = await leerOrdenUala(doc.id);
+            if (orden.external_reference !== uid) continue;
+            if (pagoAcreditado(orden.status)) {
+                await marcarPago(db, uid, doc.id, "uala");
+                await doc.ref.set({
+                    estado: orden.status,
+                    revisado: new Date().toISOString()
+                }, { merge: true });
+                return true;
+            }
+        } catch (err) {
+            console.error("uala pendiente:", err.message);
+        }
+    }
+    return false;
+}
+
 function listarArchivos(snap) {
     return snap.docs
         .map((doc) => archivoPublicable(doc.data() || {}))
@@ -55,6 +84,9 @@ export default async function handler(req, res) {
         let pagado = acceso.exists && acceso.data().pagado === true;
         if (!pagado) {
             pagado = await completarPaypalPendiente(db, usuario.uid);
+        }
+        if (!pagado) {
+            pagado = await completarUalaPendiente(db, usuario.uid);
         }
         if (!pagado) {
             return res.status(200).json({ pagado: false, archivos: [] });
