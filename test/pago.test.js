@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mismoMonto, montoValido, pagoAcreditado, pagoDevuelto, paypalCobrado, textoMonto } from "../lib/pago.js";
+import { archivoPublicable } from "../lib/archivos.js";
 
 test("acredita aprobado y procesado", () => {
     assert.equal(pagoAcreditado("APPROVED"), true);
@@ -33,4 +34,12 @@ test("el monto de cinco dólares entra en el rango de Ualá", () => {
     assert.equal(montoValido(50), false);
     assert.equal(mismoMonto("8125.00", 8125), true);
     assert.equal(mismoMonto("8125.00", 100), false);
+});
+
+test("el archivo se publica con url, link o enlace https", () => {
+    assert.equal(archivoPublicable({ titulo: "UFC 4", url: "https://ejemplo.com/a" }).url, "https://ejemplo.com/a");
+    assert.equal(archivoPublicable({ nombre: "UFC 4", link: "https://ejemplo.com/b" }).titulo, "UFC 4");
+    assert.equal(archivoPublicable({ titulo: "x", enlace: "https://ejemplo.com/c" }).url, "https://ejemplo.com/c");
+    assert.equal(archivoPublicable({ titulo: "x", url: "http://inseguro.com" }), null);
+    assert.equal(archivoPublicable({ titulo: "x" }), null);
 });
