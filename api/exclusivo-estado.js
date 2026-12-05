@@ -1,14 +1,46 @@
 import { cors, errorHttp } from "../lib/http.js";
 import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
+import { archivoPublicable } from "../lib/archivos.js";
+import { capturarOrdenPaypal } from "../lib/paypal.js";
 
-function archivoPublicable(data) {
-    const url = String(data.url || "");
-    if (!url.startsWith("https://")) return null;
-    return {
-        titulo: String(data.titulo || "Archivo"),
-        detalle: String(data.detalle || ""),
-        url
-    };
+async function marcarPago(db, uid, orden, medio) {
+    await db.collection("exclusivo_acceso").doc(uid).set({
+        pagado: true,
+        uid,
+        orden,
+        medio,
+        actualizado: new Date().toISOString()
+    }, { merge: true });
+}
+
+async function completarPaypalPendiente(db, uid) {
+    const snap = await db.collection("exclusivo_ordenes").where("uid", "==", uid).get();
+    for (const doc of snap.docs) {
+        const data = doc.data() || {};
+        if (data.medio !== "paypal") continue;
+        if (String(data.estado || "").toUpperCase() === "COMPLETED") {
+            await marcarPago(db, uid, doc.id, "paypal");
+            return true;
+        }
+        try {
+            await capturarOrdenPaypal(doc.id, uid);
+            await marcarPago(db, uid, doc.id, "paypal");
+            await doc.ref.set({
+                estado: "COMPLETED",
+                revisado: new Date().toISOString()
+            }, { merge: true });
+            return true;
+        } catch (err) {
+            console.error("paypal pendiente:", err.message);
+        }
+    }
+    return false;
+}
+
+function listarArchivos(snap) {
+    return snap.docs
+        .map((doc) => archivoPublicable(doc.data() || {}))
+        .filter(Boolean);
 }
 
 export default async function handler(req, res) {
@@ -20,15 +52,15 @@ export default async function handler(req, res) {
         const usuario = await usuarioDeToken(req.headers.authorization);
         const db = dbAdmin();
         const acceso = await db.collection("exclusivo_acceso").doc(usuario.uid).get();
-        const pagado = acceso.exists && acceso.data().pagado === true;
+        let pagado = acceso.exists && acceso.data().pagado === true;
+        if (!pagado) {
+            pagado = await completarPaypalPendiente(db, usuario.uid);
+        }
         if (!pagado) {
             return res.status(200).json({ pagado: false, archivos: [] });
         }
         const snap = await db.collection("exclusivo_archivos").get();
-        const archivos = snap.docs
-            .map((doc) => archivoPublicable(doc.data() || {}))
-            .filter(Boolean);
-        return res.status(200).json({ pagado: true, archivos });
+        return res.status(200).json({ pagado: true, archivos: listarArchivos(snap) });
     } catch (err) {
         console.error("exclusivo-estado:", err.message);
         return errorHttp(res, err);
