@@ -26,6 +26,11 @@ test("PayPal acredita solo cinco dólares de esa cuenta", () => {
     };
     assert.equal(paypalCobrado(orden, "usuario-1"), true);
     assert.equal(paypalCobrado(orden, "otro"), false);
+    assert.equal(paypalCobrado({ ...orden, purchase_units: [{ ...orden.purchase_units[0], custom_id: "" }] }, "usuario-1"), false);
+    assert.equal(paypalCobrado({
+        status: "APPROVED",
+        purchase_units: [{ custom_id: "usuario-1", amount: { currency_code: "USD", value: "5.00" } }]
+    }, "usuario-1"), false);
 });
 
 test("el monto de cinco dólares entra en el rango de Ualá", () => {
