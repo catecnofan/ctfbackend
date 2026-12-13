@@ -1,0 +1,23 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { htmlMailPago } from "../lib/mail-pago.js";
+
+test("el mail de pago nombra la cuenta del sitio y el link de exclusivo", () => {
+    const html = htmlMailPago({
+        emailCuenta: "oskarfc27@gmail.com",
+        medio: "paypal",
+        orden: "ORDEN-1"
+    });
+    assert.match(html, /oskarfc27@gmail\.com/);
+    assert.match(html, /PayPal/);
+    assert.match(html, /exclusivo\.html/);
+    assert.match(html, /ORDEN-1/);
+    assert.match(html, /contacto@catecnofan\.com/);
+});
+
+test("escapa html del mail de la cuenta", () => {
+    const html = htmlMailPago({ emailCuenta: "a<b>@x.com", medio: "uala" });
+    assert.doesNotMatch(html, /<b>/);
+    assert.match(html, /a&lt;b&gt;@x\.com/);
+    assert.match(html, /Ualá/);
+});
