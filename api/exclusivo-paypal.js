@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { cors, errorHttp } from "../lib/http.js";
 import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
 import { capturarOrdenPaypal, crearOrdenPaypal } from "../lib/paypal.js";
@@ -33,11 +34,10 @@ export default async function handler(req, res) {
                 estado: "COMPLETED",
                 revisado: new Date().toISOString()
             }, { merge: true });
-            try {
-                await avisarPagoSiCorresponde(db, usuario.uid, { medio: "paypal", orden: orderId });
-            } catch (mailErr) {
-                console.error("mail pago paypal:", mailErr.message);
-            }
+            waitUntil(
+                avisarPagoSiCorresponde(db, usuario.uid, { medio: "paypal", orden: orderId })
+                    .catch((mailErr) => console.error("mail pago paypal:", mailErr.message))
+            );
             return res.status(200).json({ pagado: true });
         }
         const orden = await crearOrdenPaypal({ uid: usuario.uid });

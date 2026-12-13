@@ -1,3 +1,4 @@
+import { waitUntil } from "@vercel/functions";
 import { cors, errorHttp } from "../lib/http.js";
 import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
 import { archivoPublicable } from "../lib/archivos.js";
@@ -14,11 +15,10 @@ async function marcarPago(db, uid, orden, medio) {
         medio,
         actualizado: new Date().toISOString()
     }, { merge: true });
-    try {
-        await avisarPagoSiCorresponde(db, uid, { medio, orden });
-    } catch (mailErr) {
-        console.error("mail pago estado:", mailErr.message);
-    }
+    waitUntil(
+        avisarPagoSiCorresponde(db, uid, { medio, orden })
+            .catch((mailErr) => console.error("mail pago estado:", mailErr.message))
+    );
 }
 
 async function completarPaypalPendiente(db, uid) {
