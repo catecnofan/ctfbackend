@@ -13,6 +13,9 @@ test("el mail de pago nombra la cuenta del sitio y el link de exclusivo", () => 
     assert.match(html, /exclusivo\.html/);
     assert.match(html, /ORDEN-1/);
     assert.match(html, /contacto@catecnofan\.com/);
+    assert.match(html, /antes de iniciar un reclamo/);
+    assert.match(html, /before opening a claim/);
+    assert.match(html, /<strong>/);
 });
 
 test("escapa html del mail de la cuenta", () => {
