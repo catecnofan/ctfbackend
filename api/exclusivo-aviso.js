@@ -1,6 +1,7 @@
 import { dbAdmin } from "../lib/firebase.js";
 import { leerOrdenUala } from "../lib/uala.js";
 import { mismoMonto, pagoAcreditado, pagoDevuelto } from "../lib/pago.js";
+import { avisarPagoSiCorresponde } from "../lib/mail-pago.js";
 
 export default async function handler(req, res) {
     if (req.method !== "POST") {
@@ -33,6 +34,11 @@ export default async function handler(req, res) {
                 actualizado: new Date().toISOString()
             });
             await guardada.ref.set({ estado: orden.status, revisado: new Date().toISOString() }, { merge: true });
+            try {
+                await avisarPagoSiCorresponde(db, local.uid, { medio: "uala", orden: uuid });
+            } catch (mailErr) {
+                console.error("mail pago uala:", mailErr.message);
+            }
         } else if (pagoDevuelto(orden.status)) {
             await acceso.set({
                 pagado: false,

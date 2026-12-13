@@ -4,6 +4,7 @@ import { archivoPublicable } from "../lib/archivos.js";
 import { capturarOrdenPaypal } from "../lib/paypal.js";
 import { leerOrdenUala } from "../lib/uala.js";
 import { pagoAcreditado } from "../lib/pago.js";
+import { avisarPagoSiCorresponde } from "../lib/mail-pago.js";
 
 async function marcarPago(db, uid, orden, medio) {
     await db.collection("exclusivo_acceso").doc(uid).set({
@@ -13,6 +14,11 @@ async function marcarPago(db, uid, orden, medio) {
         medio,
         actualizado: new Date().toISOString()
     }, { merge: true });
+    try {
+        await avisarPagoSiCorresponde(db, uid, { medio, orden });
+    } catch (mailErr) {
+        console.error("mail pago estado:", mailErr.message);
+    }
 }
 
 async function completarPaypalPendiente(db, uid) {
