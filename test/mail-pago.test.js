@@ -24,3 +24,9 @@ test("escapa html del mail de la cuenta", () => {
     assert.match(html, /a&lt;b&gt;@x\.com/);
     assert.match(html, /Ualá/);
 });
+
+test("nombra Gumroad en el mail de pago", () => {
+    const html = htmlMailPago({ emailCuenta: "a@x.com", medio: "gumroad", orden: "SALE-9" });
+    assert.match(html, /Gumroad/);
+    assert.match(html, /SALE-9/);
+});

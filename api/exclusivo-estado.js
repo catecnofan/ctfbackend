@@ -4,6 +4,7 @@ import { usuarioDeToken, dbAdmin } from "../lib/firebase.js";
 import { archivoPublicable } from "../lib/archivos.js";
 import { capturarOrdenPaypal } from "../lib/paypal.js";
 import { leerOrdenUala } from "../lib/uala.js";
+import { leerVentaGumroad, ventaGumroadValida } from "../lib/gumroad.js";
 import { pagoAcreditado } from "../lib/pago.js";
 import { avisarPagoSiCorresponde } from "../lib/mail-pago.js";
 
@@ -72,6 +73,32 @@ async function completarUalaPendiente(db, uid) {
     return false;
 }
 
+async function completarGumroadPendiente(db, uid) {
+    const snap = await db.collection("exclusivo_ordenes").where("uid", "==", uid).get();
+    for (const doc of snap.docs) {
+        const data = doc.data() || {};
+        if (data.medio !== "gumroad") continue;
+        if (String(data.estado || "").toUpperCase() === "COMPLETED") {
+            await marcarPago(db, uid, doc.id, "gumroad");
+            return true;
+        }
+        try {
+            const sale = await leerVentaGumroad(doc.id);
+            if (!ventaGumroadValida(sale, uid)) continue;
+            await marcarPago(db, uid, doc.id, "gumroad");
+            await doc.ref.set({
+                estado: "COMPLETED",
+                monto: (Number(sale.price) / 100).toFixed(2),
+                revisado: new Date().toISOString()
+            }, { merge: true });
+            return true;
+        } catch (err) {
+            console.error("gumroad pendiente:", err.message);
+        }
+    }
+    return false;
+}
+
 function listarArchivos(snap) {
     return snap.docs
         .map((doc) => archivoPublicable(doc.data() || {}))
@@ -93,6 +120,9 @@ export default async function handler(req, res) {
         }
         if (!pagado) {
             pagado = await completarUalaPendiente(db, usuario.uid);
+        }
+        if (!pagado) {
+            pagado = await completarGumroadPendiente(db, usuario.uid);
         }
         if (!pagado) {
             return res.status(200).json({ pagado: false, archivos: [] });
