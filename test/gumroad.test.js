@@ -29,19 +29,31 @@ test("sale_id desde el ping", () => {
 test("valida venta solo si seller, producto, precio y estado son correctos", () => {
     const base = {
         seller_id: "p1cGjPMM8cxHhxY2L2R3gA==",
-        product_permalink: "catecnofan",
+        product_permalink: "wijhsp",
+        product_id: "KP99jut-yoxW3K5gnWeOsA==",
         price: 600,
         currency: "usd",
         refunded: false,
         chargedback: false,
         disputed: false,
-        access_revoked: false
+        access_revoked: false,
+        url_params: { id: "catecnofan", uid: "uid-1" }
     };
     assert.equal(ventaGumroadValida(base, "uid-1"), true);
+    assert.equal(ventaGumroadValida({ ...base, price: 690 }, "uid-1"), true);
     assert.equal(ventaGumroadValida({ ...base, price: 500 }, "uid-1"), false);
     assert.equal(ventaGumroadValida({ ...base, seller_id: "otro" }, "uid-1"), false);
-    assert.equal(ventaGumroadValida({ ...base, product_permalink: "otro" }, "uid-1"), false);
+    assert.equal(
+        ventaGumroadValida({
+            ...base,
+            product_permalink: "otro",
+            product_id: "x",
+            url_params: { id: "otro", uid: "uid-1" }
+        }, "uid-1"),
+        false
+    );
     assert.equal(ventaGumroadValida({ ...base, refunded: true }, "uid-1"), false);
     assert.equal(ventaGumroadValida({ ...base, partially_refunded: true }, "uid-1"), false);
     assert.equal(ventaGumroadValida(base, ""), false);
+    assert.equal(ventaGumroadValida(base, "otro-uid"), false);
 });
