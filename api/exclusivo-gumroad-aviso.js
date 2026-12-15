@@ -10,6 +10,55 @@ import {
 } from "../lib/gumroad.js";
 import { avisarPagoSiCorresponde } from "../lib/mail-pago.js";
 
+/**
+ * Acredita una sola vez por sale_id. Si la venta ya está COMPLETED
+ * (misma u otra cuenta), no vuelve a escribir acceso.
+ */
+async function acreditarVentaUnaVez(db, { saleId, uid, monto, sale }) {
+    const ordenRef = db.collection("exclusivo_ordenes").doc(saleId);
+    const accesoRef = db.collection("exclusivo_acceso").doc(uid);
+    let acredito = false;
+
+    await db.runTransaction(async (tx) => {
+        const ordenSnap = await tx.get(ordenRef);
+        if (ordenSnap.exists) {
+            const data = ordenSnap.data() || {};
+            const estado = String(data.estado || "").toUpperCase();
+            if (estado === "COMPLETED") {
+                return;
+            }
+            if (data.uid && String(data.uid) !== String(uid)) {
+                return;
+            }
+        }
+
+        const ahora = new Date().toISOString();
+        tx.set(accesoRef, {
+            pagado: true,
+            uid,
+            orden: saleId,
+            monto,
+            medio: "gumroad",
+            actualizado: ahora
+        }, { merge: true });
+        tx.set(ordenRef, {
+            uid,
+            monto,
+            medio: "gumroad",
+            estado: "COMPLETED",
+            sale_id: saleId,
+            product_permalink: sale.product_permalink || "catecnofan",
+            revisado: ahora,
+            creado: ordenSnap.exists
+                ? (ordenSnap.data()?.creado || ahora)
+                : ahora
+        }, { merge: true });
+        acredito = true;
+    });
+
+    return acredito;
+}
+
 export default async function handler(req, res) {
     if (req.method !== "POST") {
         return res.status(405).json({ error: "Método no permitido" });
@@ -36,45 +85,27 @@ export default async function handler(req, res) {
         const guardada = await ordenRef.get();
         if (guardada.exists) {
             const data = guardada.data() || {};
-            if (String(data.estado || "").toUpperCase() === "COMPLETED" && data.uid === uid) {
+            if (String(data.estado || "").toUpperCase() === "COMPLETED") {
+                return res.status(200).json({ ok: true });
+            }
+            if (data.uid && String(data.uid) !== String(uid)) {
                 return res.status(200).json({ ok: true });
             }
         }
 
         const sale = await leerVentaGumroad(saleId);
         if (!ventaGumroadValida(sale, uid)) {
-            await ordenRef.set({
-                uid,
-                medio: "gumroad",
-                estado: "RECHAZADA",
-                revisado: new Date().toISOString()
-            }, { merge: true });
             return res.status(200).json({ ok: true });
         }
 
         const monto = (Number(sale.price) / 100).toFixed(2);
-        await db.collection("exclusivo_acceso").doc(uid).set({
-            pagado: true,
-            uid,
-            orden: saleId,
-            monto,
-            medio: "gumroad",
-            actualizado: new Date().toISOString()
-        });
-        await ordenRef.set({
-            uid,
-            monto,
-            medio: "gumroad",
-            estado: "COMPLETED",
-            sale_id: saleId,
-            product_permalink: sale.product_permalink || "catecnofan",
-            revisado: new Date().toISOString(),
-            creado: guardada.exists ? (guardada.data()?.creado || new Date().toISOString()) : new Date().toISOString()
-        }, { merge: true });
-        waitUntil(
-            avisarPagoSiCorresponde(db, uid, { medio: "gumroad", orden: saleId })
-                .catch((mailErr) => console.error("mail pago gumroad:", mailErr.message))
-        );
+        const acredito = await acreditarVentaUnaVez(db, { saleId, uid, monto, sale });
+        if (acredito) {
+            waitUntil(
+                avisarPagoSiCorresponde(db, uid, { medio: "gumroad", orden: saleId })
+                    .catch((mailErr) => console.error("mail pago gumroad:", mailErr.message))
+            );
+        }
         return res.status(200).json({ ok: true });
     } catch (err) {
         console.error("exclusivo-gumroad-aviso:", err.message);

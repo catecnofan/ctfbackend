@@ -42,5 +42,6 @@ test("valida venta solo si seller, producto, precio y estado son correctos", () 
     assert.equal(ventaGumroadValida({ ...base, seller_id: "otro" }, "uid-1"), false);
     assert.equal(ventaGumroadValida({ ...base, product_permalink: "otro" }, "uid-1"), false);
     assert.equal(ventaGumroadValida({ ...base, refunded: true }, "uid-1"), false);
+    assert.equal(ventaGumroadValida({ ...base, partially_refunded: true }, "uid-1"), false);
     assert.equal(ventaGumroadValida(base, ""), false);
 });
