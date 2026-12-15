@@ -6,6 +6,7 @@ import {
     saleIdDePing,
     sellerIdEsperado,
     uidDePing,
+    uidDeVentaGumroad,
     ventaGumroadValida
 } from "../lib/gumroad.js";
 import { avisarPagoSiCorresponde } from "../lib/mail-pago.js";
@@ -75,10 +76,7 @@ export default async function handler(req, res) {
     if (!sellerIdEsperado() || sellerPing !== sellerIdEsperado()) {
         return res.status(200).json({ ok: true });
     }
-    const uid = uidDePing(body);
-    if (!uid) {
-        return res.status(200).json({ ok: true });
-    }
+    let uid = uidDePing(body);
     try {
         const db = dbAdmin();
         const ordenRef = db.collection("exclusivo_ordenes").doc(saleId);
@@ -88,12 +86,18 @@ export default async function handler(req, res) {
             if (String(data.estado || "").toUpperCase() === "COMPLETED") {
                 return res.status(200).json({ ok: true });
             }
-            if (data.uid && String(data.uid) !== String(uid)) {
+            if (uid && data.uid && String(data.uid) !== String(uid)) {
                 return res.status(200).json({ ok: true });
             }
         }
 
         const sale = await leerVentaGumroad(saleId);
+        if (!uid) {
+            uid = uidDeVentaGumroad(sale);
+        }
+        if (!uid) {
+            return res.status(200).json({ ok: true });
+        }
         if (!ventaGumroadValida(sale, uid)) {
             return res.status(200).json({ ok: true });
         }
