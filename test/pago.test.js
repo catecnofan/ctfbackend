@@ -33,12 +33,12 @@ test("PayPal acredita solo cinco dólares de esa cuenta", () => {
     }, "usuario-1"), false);
 });
 
-test("el monto de cinco dólares entra en el rango de Ualá", () => {
-    assert.equal(textoMonto(1625 * 5), "8125.00");
-    assert.equal(montoValido("8125.00"), true);
+test("el monto de seis dólares entra en el rango de Ualá", () => {
+    assert.equal(textoMonto(1625 * 6), "9750.00");
+    assert.equal(montoValido("9750.00"), true);
     assert.equal(montoValido(50), false);
-    assert.equal(mismoMonto("8125.00", 8125), true);
-    assert.equal(mismoMonto("8125.00", 100), false);
+    assert.equal(mismoMonto("9750.00", 9750), true);
+    assert.equal(mismoMonto("9750.00", 100), false);
 });
 
 test("el archivo se publica con url, link o enlace https", () => {
